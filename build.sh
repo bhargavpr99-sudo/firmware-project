@@ -18,8 +18,8 @@ make
 echo "✅ Build output:"
 shopt -s nullglob
 files=( *.elf *.bin )
-if [ \${#files[@]} -eq 0 ]; then
+if [ ${#files[@]} -eq 0 ]; then
   echo "No .elf/.bin produced."
 else
-  ls -lh "\${files[@]}"
+  ls -lh "${files[@]}"
 fi
