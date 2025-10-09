@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -8,17 +9,32 @@ pipeline {
         BUILD_BIN = "myfirmware-${env.BUILD_NUMBER}.bin"
         BUILD_ELF = "myfirmware-${env.BUILD_NUMBER}.elf"
         RETRIES = 3
+        BUILD_TIMEOUT = 20 // minutes
     }
 
     stages {
         stage('Build') {
             steps {
                 echo "🏗️ Starting build process..."
-                sh 'dos2unix build.sh || true'   // optional
+                // Convert line endings if needed
+                sh 'dos2unix build.sh || true'
                 sh 'chmod +x build.sh'
-                sh './build.sh'
+
+                // Build with timeout
+                timeout(time: env.BUILD_TIMEOUT.toInteger(), unit: 'MINUTES') {
+                    sh './build.sh'
+                }
+
                 echo "✅ Build completed. Generated files:"
                 sh 'ls -lh build/'
+            }
+        }
+
+        stage('Prepare Files') {
+            steps {
+                // Copy files with build number
+                sh "cp build/myfirmware.bin build/${BUILD_BIN}"
+                sh "cp build/myfirmware.elf build/${BUILD_ELF}"
             }
         }
 
@@ -30,10 +46,6 @@ pipeline {
                     passwordVariable: 'JFROG_TOKEN'
                 )]) {
                     script {
-                        // Copy files with build number
-                        sh "cp build/myfirmware.bin build/${BUILD_BIN}"
-                        sh "cp build/myfirmware.elf build/${BUILD_ELF}"
-
                         def files = ["build/${BUILD_BIN}", "build/${BUILD_ELF}"]
 
                         for (file in files) {
@@ -52,7 +64,7 @@ pipeline {
                                 } else {
                                     echo "⚠️ Upload failed for ${fileName} on attempt ${attempt}"
                                     if (attempt == RETRIES) {
-                                        error "❌ Upload failed for ${fileName} after ${RETRIES} attempts. Check URL and permissions."
+                                        error "❌ Upload failed for ${fileName} after ${RETRIES} attempts. Check URL, folder, or permissions."
                                     } else {
                                         echo "Retrying in 5 seconds..."
                                         sleep 5
@@ -65,7 +77,7 @@ pipeline {
             }
         }
 
-        stage('Archive Artifacts (Optional)') {
+        stage('Archive Artifacts') {
             steps {
                 echo "📦 Archiving build outputs..."
                 archiveArtifacts artifacts: 'build/myfirmware-*', fingerprint: true
