@@ -12,9 +12,11 @@ pipeline {
         stage('Build') {
             steps {
                 echo "🏗️ Starting build process..."
-                sh 'dos2unix build.sh || true' // Convert if needed
+                sh 'dos2unix build.sh || true' // Convert line endings if needed
                 sh 'chmod +x build.sh'
                 sh './build.sh'
+                echo "✅ Build completed. Generated files:"
+                sh 'ls -lh build/'
             }
         }
 
@@ -25,19 +27,26 @@ pipeline {
                     usernameVariable: 'JFROG_USER',
                     passwordVariable: 'JFROG_TOKEN'
                 )]) {
-                    sh '''
+                    script {
                         echo "📤 Uploading firmware artifacts to JFrog Artifactory..."
 
-                        # Upload .bin file
-                        curl -L --create-dirs -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.bin \
-                            "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.bin"
+                        def filesToUpload = ['build/myfirmware.bin', 'build/myfirmware.elf']
 
-                        # Upload .elf file
-                        curl -L --create-dirs -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.elf \
-                            "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.elf"
+                        for (file in filesToUpload) {
+                            def fileName = file.tokenize('/').last()
+                            def uploadCmd = """
+                                curl -f -L --create-dirs -u $JFROG_USER:$JFROG_TOKEN -T $file \
+                                "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/$fileName"
+                            """
+                            echo "Uploading ${fileName} ..."
+                            def status = sh(script: uploadCmd, returnStatus: true)
+                            if (status != 0) {
+                                error "❌ Upload failed for ${fileName}. Check repository URL and permissions."
+                            }
+                        }
 
-                        echo "✅ Upload completed successfully."
-                    '''
+                        echo "✅ All files uploaded successfully."
+                    }
                 }
             }
         }
