@@ -4,14 +4,15 @@ pipeline {
     environment {
         ARTIFACTORY_URL = 'https://trial2qnjjwy.jfrog.io/artifactory'
         ARTIFACTORY_REPO = 'firmware-release-generic-local'
-        ARTIFACT_PATH = "firmware/${env.BUILD_NUMBER}" // Versioned by build number
+        BUILD_VERSIONED_BIN = "myfirmware-${env.BUILD_NUMBER}.bin"
+        BUILD_VERSIONED_ELF = "myfirmware-${env.BUILD_NUMBER}.elf"
     }
 
     stages {
         stage('Build') {
             steps {
                 echo "🏗️ Starting build process..."
-                sh 'dos2unix build.sh || true' // Convert line endings if needed
+                sh 'dos2unix build.sh || true'   // optional, ignore if dos2unix not installed
                 sh 'chmod +x build.sh'
                 sh './build.sh'
                 echo "✅ Build completed. Generated files:"
@@ -29,13 +30,17 @@ pipeline {
                     script {
                         echo "📤 Uploading firmware artifacts to JFrog Artifactory..."
 
-                        def filesToUpload = ['build/myfirmware.bin', 'build/myfirmware.elf']
+                        // Rename files for versioning
+                        sh "cp build/myfirmware.bin build/${BUILD_VERSIONED_BIN}"
+                        sh "cp build/myfirmware.elf build/${BUILD_VERSIONED_ELF}"
+
+                        def filesToUpload = ["build/${BUILD_VERSIONED_BIN}", "build/${BUILD_VERSIONED_ELF}"]
 
                         for (file in filesToUpload) {
                             def fileName = file.tokenize('/').last()
                             def uploadCmd = """
                                 curl -f -L -u $JFROG_USER:$JFROG_TOKEN -T $file \
-                                "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/$fileName"
+                                "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$fileName"
                             """
                             echo "Uploading ${fileName} ..."
                             def status = sh(script: uploadCmd, returnStatus: true)
@@ -53,7 +58,7 @@ pipeline {
         stage('Archive Artifacts (Optional)') {
             steps {
                 echo "📦 Archiving build outputs..."
-                archiveArtifacts artifacts: 'build/myfirmware.*', fingerprint: true
+                archiveArtifacts artifacts: 'build/myfirmware-*', fingerprint: true
             }
         }
     }
