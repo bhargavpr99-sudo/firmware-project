@@ -10,7 +10,7 @@ pipeline {
     stages {
         stage('Build') {
             steps {
-                sh 'dos2unix build.sh || true'
+                sh 'dos2unix build.sh || true' // ignore if dos2unix not installed
                 sh 'chmod +x build.sh'
                 sh './build.sh'
             }
@@ -18,16 +18,20 @@ pipeline {
 
         stage('Upload to JFrog Artifactory') {
             steps {
-                withCredentials([usernamePassword(credentialsId: 'jfrog-creds', usernameVariable: 'JFROG_USER', passwordVariable: 'JFROG_TOKEN')]) {
-                    sh """
-                        echo "Uploading firmware artifacts to JFrog..."
+                withCredentials([usernamePassword(
+                    credentialsId: 'jfrog-creds',
+                    usernameVariable: 'JFROG_USER',
+                    passwordVariable: 'JFROG_TOKEN'
+                )]) {
+                    sh '''
+                        echo "Uploading firmware artifacts to JFrog Artifactory..."
 
-                        curl -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.bin \\
-                             "${ARTIFACTORY_URL}/${ARTIFACTORY_REPO}/${ARTIFACT_PATH}/myfirmware.bin"
+                        curl -L -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.bin \
+                            "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.bin"
 
-                        curl -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.elf \\
-                             "${ARTIFACTORY_URL}/${ARTIFACTORY_REPO}/${ARTIFACT_PATH}/myfirmware.elf"
-                    """
+                        curl -L -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.elf \
+                            "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.elf"
+                    '''
                 }
             }
         }
@@ -45,4 +49,3 @@ pipeline {
         }
     }
 }
-
