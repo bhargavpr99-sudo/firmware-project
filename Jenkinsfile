@@ -2,16 +2,17 @@ pipeline {
     agent any
 
     environment {
-        // ✅ Update these for your setup
+        // 🔧 Update your JFrog info here
         ARTIFACTORY_URL = 'https://trial2qnjjwy.jfrog.io/artifactory'
         ARTIFACTORY_REPO = 'firmware-release-generic-local'
-        ARTIFACT_PATH = "firmware/${env.BUILD_NUMBER}"  // versioned by build number
+        ARTIFACT_PATH = "firmware/${env.BUILD_NUMBER}" // Versioned by build number
     }
 
     stages {
         stage('Build') {
             steps {
-                sh 'dos2unix build.sh || true'  // ignore if dos2unix not installed
+                echo "🏗️ Starting build process..."
+                sh 'dos2unix build.sh || true' // Convert if needed
                 sh 'chmod +x build.sh'
                 sh './build.sh'
             }
@@ -25,13 +26,17 @@ pipeline {
                     passwordVariable: 'JFROG_TOKEN'
                 )]) {
                     sh '''
-                        echo "Uploading firmware artifacts to JFrog Artifactory..."
+                        echo "📤 Uploading firmware artifacts to JFrog Artifactory..."
 
-                        curl -L -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.bin \
+                        # Upload .bin file
+                        curl -L --create-dirs -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.bin \
                             "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.bin"
 
-                        curl -L -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.elf \
+                        # Upload .elf file
+                        curl -L --create-dirs -u $JFROG_USER:$JFROG_TOKEN -T build/myfirmware.elf \
                             "$ARTIFACTORY_URL/$ARTIFACTORY_REPO/$ARTIFACT_PATH/myfirmware.elf"
+
+                        echo "✅ Upload completed successfully."
                     '''
                 }
             }
@@ -39,6 +44,7 @@ pipeline {
 
         stage('Archive Artifacts (Optional)') {
             steps {
+                echo "📦 Archiving build outputs..."
                 archiveArtifacts artifacts: 'build/myfirmware.*', fingerprint: true
             }
         }
@@ -46,7 +52,7 @@ pipeline {
 
     post {
         always {
-            echo "Pipeline finished: ${currentBuild.currentResult}"
+            echo "🔚 Pipeline finished with status: ${currentBuild.currentResult}"
         }
     }
 }
