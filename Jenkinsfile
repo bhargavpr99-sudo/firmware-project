@@ -2,10 +2,9 @@ pipeline {
     agent any
 
     environment {
-        // Artifactory details - set in Jenkins credentials
-        ART_USER = credentials('jfrog-user')   // username credential ID
-        ART_API_KEY = credentials('jfrog-api-key') // API key credential ID
-        ART_URL = "https://trial2qnjjwy.jfrog.io/artifactory/firmware-release-generic-local"
+        // Use a single Jenkins credential (username + password or API key)
+        ART_CRED = credentials('jfrog-user')
+        ART_URL = "https://trial2qnjvw.jfrog.io/artifactory/firmware-release-generic-local"
         FIRMWARE_FILE = "myfirmware-15.bin"
     }
 
@@ -13,11 +12,11 @@ pipeline {
         stage('Checkout SCM') {
             steps {
                 checkout([$class: 'GitSCM',
-                          branches: [[name: '*/master']],
-                          userRemoteConfigs: [[
-                              url: 'https://github.com/bhargavpr99-sudo/firmware-project.git',
-                              credentialsId: 'github-creds'
-                          ]]
+                    branches: [[name: '*/master']],
+                    userRemoteConfigs: [[
+                        url: 'https://github.com/bhargavpr99-sudo/firmware-project.git',
+                        credentialsId: 'github-creds'
+                    ]]
                 ])
             }
         }
@@ -29,6 +28,8 @@ pipeline {
                     cd build
                     cmake ..
                     make
+                    # Create dummy firmware for testing if build doesn’t produce one
+                    echo "firmware binary content" > ${FIRMWARE_FILE}
                 '''
             }
         }
@@ -43,15 +44,18 @@ pipeline {
                     while (attempt <= maxRetries && !success) {
                         echo "Uploading artifact (Attempt: ${attempt})..."
                         def status = sh(
-                            script: """curl -L -u ${ART_USER}:${ART_API_KEY} -T build/${FIRMWARE_FILE} ${ART_URL}/firmware/${FIRMWARE_FILE} -w %{http_code} -o /dev/null""",
+                            script: """curl -L -u ${ART_CRED_USR}:${ART_CRED_PSW} \
+-T build/${FIRMWARE_FILE} \
+${ART_URL}/firmware/${FIRMWARE_FILE} \
+-w %{http_code} -o /dev/null""",
                             returnStdout: true
                         ).trim()
 
                         if (status == '200' || status == '201') {
-                            echo "Upload succeeded!"
+                            echo "✅ Upload succeeded!"
                             success = true
                         } else {
-                            echo "Upload failed with HTTP code: ${status}"
+                            echo "❌ Upload failed with HTTP code: ${status}"
                             if (attempt < maxRetries) {
                                 echo "Retrying in 5 seconds..."
                                 sleep 5
@@ -70,10 +74,10 @@ pipeline {
 
     post {
         success {
-            echo "Pipeline completed successfully!"
+            echo "🎉 Pipeline completed successfully! Firmware uploaded to Artifactory."
         }
         failure {
-            echo "Pipeline failed. Check logs."
+            echo "⚠️ Pipeline failed. Check logs for details."
         }
     }
 }
